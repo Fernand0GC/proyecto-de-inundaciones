@@ -4,25 +4,62 @@ import { Server } from 'socket.io'
 import { SerialPort } from 'serialport'
 import { ReadlineParser } from '@serialport/parser-readline'
 import cors from 'cors'
+import path from 'path'
+import { fileURLToPath } from 'url'
+
+const __filename = fileURLToPath(import.meta.url)
+const __dirname = path.dirname(__filename)
+
+// Función para actualizar API pública
+async function updatePublicAPI(currentData, isConnected, dailyRecords) {
+  try {
+    const response = await fetch('http://localhost:3002/update-data', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        currentData,
+        isConnected,
+        dailyRecords
+      })
+    })
+    return await response.json()
+  } catch (error) {
+    // Silencioso - la API pública puede no estar corriendo
+    console.log('📡 Public API not available')
+  }
+}
 
 const app = express()
 const httpServer = createServer(app)
+
+// Configuración de CORS para producción
+const allowedOrigins = [
+  'http://localhost:5173',
+  process.env.FRONTEND_URL || 'http://localhost:3000',
+  'https://tu-dominio.com'  // Reemplazar con tu dominio
+]
+
 const io = new Server(httpServer, {
   cors: {
-    origin: "http://localhost:5173",
+    origin: allowedOrigins,
     methods: ["GET", "POST"]
   }
 })
 
-app.use(cors())
+app.use(cors({
+  origin: allowedOrigins
+}))
 app.use(express.json())
 
 // Configuration
+const PORT = process.env.PORT || 3001
 let serialPortInstance = null
 let isSerialConnected = false
 let serialConfig = {
-  port: 'COM3',
-  baudRate: 9600
+  port: process.env.SERIAL_PORT || (process.platform === 'win32' ? 'COM3' : '/dev/ttyUSB0'),
+  baudRate: parseInt(process.env.BAUD_RATE) || 9600
 }
 
 // Store daily data
@@ -87,6 +124,7 @@ function connectSerial() {
       console.log(`Serial port ${serialConfig.port} opened successfully`)
       isSerialConnected = true
       io.emit('status', { connected: true, message: 'Serial port connected', port: serialConfig.port })
+      updatePublicAPI(null, isSerialConnected, dailyData)
     })
 
     parser.on('data', (data) => {
@@ -117,6 +155,9 @@ function connectSerial() {
 
           // Emit to all connected clients
           io.emit('sensorData', sensorData)
+          
+          // Update public API
+          updatePublicAPI(sensorData, isSerialConnected, dailyData)
 
           console.log(`Distance: ${distance.toFixed(2)} cm, Depth: ${depth.toFixed(2)} m, Risk: ${riskLevel}`)
         } else {
@@ -131,19 +172,21 @@ function connectSerial() {
       console.error('Serial port error:', err.message)
       isSerialConnected = false
       io.emit('status', { connected: false, error: err.message })
+      updatePublicAPI(null, isSerialConnected, dailyData)
     })
 
     serialPortInstance.on('close', () => {
       console.log('Serial port closed')
       isSerialConnected = false
-      serialPortInstance = null
       io.emit('status', { connected: false, message: 'Serial port closed' })
+      updatePublicAPI(null, isSerialConnected, dailyData)
     })
 
   } catch (error) {
     console.error('Error connecting to serial port:', error.message)
     isSerialConnected = false
     io.emit('status', { connected: false, error: error.message })
+    updatePublicAPI(null, isSerialConnected, dailyData)
   }
 }
 
@@ -236,6 +279,43 @@ io.on('connection', (socket) => {
   })
 })
 
+// Calculate current daily statistics (sin borrar datos)
+function calculateCurrentDailyStats() {
+  if (dailyData.length === 0) {
+    console.log('No hay datos para calcular estadísticas')
+    return null
+  }
+
+  const distances = dailyData.map(d => d.distance)
+  const avgDistance = distances.reduce((a, b) => a + b, 0) / distances.length
+  const minDistance = Math.min(...distances)
+  const maxDistance = Math.max(...distances)
+  const finalDistance = distances[distances.length - 1]
+  
+  const record = {
+    date: new Date().toISOString().split('T')[0],
+    finalDistance,
+    avgDistance,
+    minDistance,
+    maxDistance
+  }
+  
+  return record
+}
+
+// Emit current daily statistics every 10 minutes
+function emitDailyStats() {
+  const stats = calculateCurrentDailyStats()
+  if (stats) {
+    io.emit('dailyStatsUpdate', stats)
+    console.log('📊 Estadísticas emitidas (cada 10 min):', {
+      fecha: stats.date,
+      datos: dailyData.length,
+      promedio: stats.avgDistance.toFixed(2)
+    })
+  }
+}
+
 // Save daily data at midnight
 function saveDailyRecord() {
   if (dailyData.length > 0) {
@@ -266,6 +346,11 @@ function saveDailyRecord() {
   }
 }
 
+// Emit statistics every 10 minutes
+setInterval(() => {
+  emitDailyStats()
+}, 600000) // 10 minutos = 600,000 ms
+
 // Check for midnight every minute
 setInterval(() => {
   const now = new Date()
@@ -274,12 +359,29 @@ setInterval(() => {
   }
 }, 60000)
 
+// Servir archivos estáticos del frontend (producción)
+if (process.env.NODE_ENV === 'production') {
+  // Servir archivos estáticos desde la carpeta dist del frontend
+  app.use(express.static(path.join(__dirname, '../dist')))
+  
+  // Para cualquier ruta que no sea API, servir index.html (React Router)
+  app.get('*', (req, res) => {
+    // Excluir rutas de API
+    if (req.path.startsWith('/api') || req.path.startsWith('/socket.io')) {
+      return
+    }
+    res.sendFile(path.join(__dirname, '../dist/index.html'))
+  })
+  
+  console.log('📁 Serving frontend from:', path.join(__dirname, '../dist'))
+}
+
 // Start server
-const PORT = 3001
 httpServer.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`)
   console.log(`WebSocket server ready`)
   console.log(`Waiting for serial connection configuration...`)
+  console.log(`Environment: ${process.env.NODE_ENV || 'development'}`)
 })
 
 // Graceful shutdown

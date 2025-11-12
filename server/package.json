@@ -5,8 +5,10 @@
   "type": "module",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js",
-    "dev": "node --watch server.js"
+    "start": "NODE_ENV=production node server.js",
+    "dev": "node --watch server.js",
+    "build-frontend": "cd .. && npm run build",
+    "setup": "npm install && cd .. && npm install && npm run build"
   },
   "dependencies": {
     "express": "^4.19.0",

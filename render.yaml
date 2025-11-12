@@ -1,0 +1,35 @@
+services:
+  # Backend Service
+  - type: web
+    name: flood-control-backend
+    env: node
+    plan: free
+    buildCommand: "cd server && npm install"
+    startCommand: "cd server && npm start"
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 3001
+      - key: BAUD_RATE
+        value: 9600
+      - key: FRONTEND_URL
+        value: https://flood-control-backend.onrender.com
+    
+  # Frontend Static Site
+  - type: web
+    name: flood-control-frontend
+    env: static
+    plan: free
+    buildCommand: "npm install && npm run build"
+    staticPublishPath: ./dist
+    routes:
+      - type: rewrite
+        source: /api/*
+        destination: https://flood-control-backend.onrender.com/api/*
+      - type: rewrite
+        source: /socket.io/*
+        destination: https://flood-control-backend.onrender.com/socket.io/*
+      - type: rewrite
+        source: /*
+        destination: /index.html

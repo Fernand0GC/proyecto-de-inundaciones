@@ -1,11 +1,21 @@
+import { useEffect } from 'react'
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom'
 import { Dashboard } from './pages/Dashboard'
 import { Login } from './pages/Login'
 import { Admin } from './pages/Admin'
 import { useWebSocket } from './hooks/useWebSocket'
+import { startAutoSave, stopAutoSave } from './services/autoSave'
 
 function App() {
   useWebSocket()
+  
+  useEffect(() => {
+    // Iniciar guardado automático a Supabase
+    startAutoSave()
+    
+    // Limpiar al desmontar
+    return () => stopAutoSave()
+  }, [])
   
   return (
     <Router>

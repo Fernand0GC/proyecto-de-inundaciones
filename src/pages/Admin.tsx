@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Button } from "@/components/ui/button"
 import { useFloodStore } from "@/store/useFloodStore"
+import { API_URL } from "@/config/api"
 import { Settings, LogOut, Wifi, WifiOff } from "lucide-react"
 
 export function Admin() {
@@ -13,11 +14,14 @@ export function Admin() {
   const isConnected = useFloodStore((state) => state.isConnected)
   const serialPort = useFloodStore((state) => state.serialPort)
   const serialBaudRate = useFloodStore((state) => state.serialBaudRate)
+  const publicUrl = useFloodStore((state) => state.publicUrl)
   const setSerialConfig = useFloodStore((state) => state.setSerialConfig)
+  const setPublicUrl = useFloodStore((state) => state.setPublicUrl)
   const setIsAuthenticated = useFloodStore((state) => state.setIsAuthenticated)
   
   const [port, setPort] = useState(serialPort)
   const [baudRate, setBaudRate] = useState(serialBaudRate.toString())
+  const [url, setUrl] = useState(publicUrl)
   const [status, setStatus] = useState("")
   const [availablePorts, setAvailablePorts] = useState<any[]>([])
   const [isLoading, setIsLoading] = useState(false)
@@ -36,7 +40,7 @@ export function Admin() {
   
   const loadAvailablePorts = async () => {
     try {
-      const response = await fetch('http://localhost:3001/api/serial/ports')
+      const response = await fetch(`${API_URL}/api/serial/ports`)
       const data = await response.json()
       if (data.success) {
         setAvailablePorts(data.ports)
@@ -50,7 +54,7 @@ export function Admin() {
   
   const checkConnectionStatus = async () => {
     try {
-      const response = await fetch('http://localhost:3001/api/serial/status')
+      const response = await fetch(`${API_URL}/api/serial/status`)
       const data = await response.json()
       if (data.connected) {
         setConnectionStatus(`Conectado a ${data.port}`)
@@ -69,6 +73,7 @@ export function Admin() {
   
   const handleSaveConfig = () => {
     setSerialConfig(port, parseInt(baudRate))
+    setPublicUrl(url)
     setStatus("Configuración guardada exitosamente")
     setTimeout(() => setStatus(""), 3000)
   }
@@ -84,7 +89,7 @@ export function Admin() {
     setConnectionStatus('Conectando...')
     
     try {
-      const response = await fetch('http://localhost:3001/api/serial/connect', {
+      const response = await fetch(`${API_URL}/api/serial/connect`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -241,6 +246,21 @@ export function Admin() {
               </div>
             </div>
             
+            {/* URL Pública */}
+            <div className="space-y-2">
+              <Label htmlFor="publicUrl">URL Pública (Ngrok)</Label>
+              <Input
+                id="publicUrl"
+                type="url"
+                placeholder="https://abc123.ngrok.io"
+                value={url}
+                onChange={(e) => setUrl(e.target.value)}
+              />
+              <p className="text-xs text-muted-foreground">
+                URL pública para acceso desde la nube (ej: URL de Ngrok)
+              </p>
+            </div>
+            
             {status && (
               <div className="bg-blue-50 border border-blue-200 text-blue-700 px-4 py-3 rounded-md">
                 {status}
@@ -248,6 +268,14 @@ export function Admin() {
             )}
             
             <div className="flex gap-4">
+              <Button 
+                onClick={handleSaveConfig}
+                variant="outline"
+                className="flex-1"
+                disabled={!port}
+              >
+                💾 Guardar Configuración
+              </Button>
               <Button 
                 onClick={handleConnect} 
                 className="flex-1"

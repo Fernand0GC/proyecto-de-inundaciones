@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { io, Socket } from 'socket.io-client'
 import { useFloodStore } from '@/store/useFloodStore'
+import { WS_URL } from '@/config/api'
 import type { WaterData, DailyRecord } from '@/store/useFloodStore'
 
 let socket: Socket | null = null
@@ -14,7 +15,7 @@ export function useWebSocket() {
   
   useEffect(() => {
     // Connect to WebSocket server
-    socket = io('http://localhost:3001', {
+    socket = io(WS_URL, {
       transports: ['websocket'],
       reconnection: true,
       reconnectionDelay: 1000,
@@ -50,6 +51,11 @@ export function useWebSocket() {
     
     socket.on('dailyRecord', (record: DailyRecord) => {
       console.log('Received daily record:', record)
+      addDailyRecord(record)
+    })
+    
+    socket.on('dailyStatsUpdate', (record: DailyRecord) => {
+      console.log('📊 Received daily stats update (cada 10 min):', record)
       addDailyRecord(record)
     })
     

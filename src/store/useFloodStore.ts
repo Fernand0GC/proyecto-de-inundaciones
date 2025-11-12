@@ -25,6 +25,9 @@ interface FloodState {
   serialPort: string
   serialBaudRate: number
   
+  // Configuración pública
+  publicUrl: string
+  
   // Usuario
   isAuthenticated: boolean
   
@@ -37,6 +40,7 @@ interface FloodState {
   setPreviousDayDistance: (distance: number) => void
   setIsConnected: (status: boolean) => void
   setSerialConfig: (port: string, baudRate: number) => void
+  setPublicUrl: (url: string) => void
   setIsAuthenticated: (status: boolean) => void
   addDailyRecord: (record: DailyRecord) => void
   addRealtimeData: (data: WaterData) => void
@@ -48,6 +52,7 @@ export const useFloodStore = create<FloodState>((set) => ({
   isConnected: false,
   serialPort: 'COM3',
   serialBaudRate: 9600,
+  publicUrl: '',
   isAuthenticated: false,
   dailyRecords: [],
   realtimeHistory: [],
@@ -56,10 +61,18 @@ export const useFloodStore = create<FloodState>((set) => ({
   setPreviousDayDistance: (distance) => set({ previousDayDistance: distance }),
   setIsConnected: (status) => set({ isConnected: status }),
   setSerialConfig: (port, baudRate) => set({ serialPort: port, serialBaudRate: baudRate }),
+  setPublicUrl: (url) => set({ publicUrl: url }),
   setIsAuthenticated: (status) => set({ isAuthenticated: status }),
-  addDailyRecord: (record) => set((state) => ({ 
-    dailyRecords: [...state.dailyRecords, record] 
-  })),
+  addDailyRecord: (record) => set((state) => {
+    // Evitar duplicados - reemplazar si ya existe la fecha
+    const existingIndex = state.dailyRecords.findIndex(r => r.date === record.date)
+    if (existingIndex >= 0) {
+      const updated = [...state.dailyRecords]
+      updated[existingIndex] = record
+      return { dailyRecords: updated }
+    }
+    return { dailyRecords: [...state.dailyRecords, record] }
+  }),
   addRealtimeData: (data) => set((state) => ({ 
     realtimeHistory: [...state.realtimeHistory.slice(-100), data] // Keep last 100 records
   })),
